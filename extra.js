@@ -306,7 +306,7 @@ const PAGES = {
   ] }),
   about: () => ({ title: T('О приложении', 'Ilova haqida', 'About'), groups: [
     { note: T('Виджет баланса: долгое нажатие на рабочем столе → Виджеты → Finik. Круглая кнопка на нём открывает помощника. Цифры обновляются, когда вы открываете приложение.', 'Balans vidjeti: ish stolida bosib turing → Vidjetlar → Finik. Raqamlar ilovani ochganingizda yangilanadi.', 'Balance widget: long-press the home screen → Widgets → Finik. The round button opens the assistant. Numbers refresh whenever you open the app.'), rows: [] },
-    { rows: [{ t: 'info', label: T('Версия', 'Versiya', 'Version'), val: '1.6' }, { t: 'info', label: T('Режим', 'Rejim', 'Mode'), val: S.demo ? 'Demo' : 'Cloud' }, btn_(T('Открыть Telegram-бота', 'Telegram botni ochish', 'Open Telegram bot'), () => { const u = 'https://t.me/Finikuz_bot'; window.Android?.openUrl ? Android.openUrl('tg://resolve?domain=Finikuz_bot', u) : window.open(u, '_blank'); })] },
+    { rows: [{ t: 'info', label: T('Версия', 'Versiya', 'Version'), val: '1.7' }, { t: 'info', label: T('Режим', 'Rejim', 'Mode'), val: S.demo ? 'Demo' : 'Cloud' }, btn_(T('Открыть Telegram-бота', 'Telegram botni ochish', 'Open Telegram bot'), () => { const u = 'https://t.me/Finikuz_bot'; window.Android?.openUrl ? Android.openUrl('tg://resolve?domain=Finikuz_bot', u) : window.open(u, '_blank'); })] },
   ] }),
 };
 async function previewVoice() { if (S.demo) return; const r = await API().ai({ tts_only: true, text: T('Привет! Я Финик, ваш помощник.', 'Salom! Men Finikman.', 'Hi! I am Finik, your assistant.'), voice_name: pref('voiceName', 'Sulafat') }); if (r.audio?.pcm_b64) playPcm(r.audio.pcm_b64, r.audio.rate || 24000, r.audio.mime || ''); }

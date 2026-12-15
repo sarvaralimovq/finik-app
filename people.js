@@ -183,13 +183,27 @@ async function mergeDebts(ids) {
   } catch (e) { toast(String(e.message || e)); } await refresh(true);
 }
 function dupPairs() { const out = []; for (let i = 0; i < S.people.length; i++) for (let j = i + 1; j < S.people.length; j++) if (sameName(S.people[i].name, S.people[j].name)) out.push([S.people[i], S.people[j]]); return out; }
+async function mergePeopleCore(a, b) {
+  for (const d of S.debts.filter(x => x.person_id === b.id)) await API().update('debts', d.id, { person_id: a.id, person: a.name });
+  for (const m of S.gm.filter(x => x.person_id === b.id)) { await API().delWhere('group_members', { group_id: m.group_id, person_id: b.id }); if (!S.gm.some(x => x.group_id === m.group_id && x.person_id === a.id)) await API().insert('group_members', { group_id: m.group_id, person_id: a.id }); }
+  if (!a.contact && b.contact) await API().update('people', a.id, { contact: b.contact });
+  await API().remove('people', b.id);
+}
 async function mergePeople(a, b) {
+  try { await mergePeopleCore(a, b); toast(T('Контакты объединены', 'Kontaktlar birlashtirildi', 'Contacts merged')); } catch (e) { toast(String(e.message || e)); } await refresh(true);
+}
+/* the same person written in different scripts is merged automatically (older record wins) */
+async function autoMergePeople() {
+  if (S._merging || S.demo || (S._mergeTry || 0) > 3) return false; const pairs = dupPairs(); if (!pairs.length) return false;
+  S._merging = true; S._mergeTry = (S._mergeTry || 0) + 1; const gone = new Set();
   try {
-    for (const d of S.debts.filter(x => x.person_id === b.id)) await API().update('debts', d.id, { person_id: a.id, person: a.name });
-    for (const m of S.gm.filter(x => x.person_id === b.id)) { await API().delWhere('group_members', { group_id: m.group_id, person_id: b.id }); if (!S.gm.some(x => x.group_id === m.group_id && x.person_id === a.id)) await API().insert('group_members', { group_id: m.group_id, person_id: a.id }); }
-    if (!a.contact && b.contact) await API().update('people', a.id, { contact: b.contact });
-    await API().remove('people', b.id); toast(T('Контакты объединены', 'Kontaktlar birlashtirildi', 'Contacts merged'));
-  } catch (e) { toast(String(e.message || e)); } await refresh(true);
+    for (let [a, b] of pairs) {
+      if (gone.has(a.id) || gone.has(b.id)) continue;
+      if (b.friend_user_id && !a.friend_user_id) [a, b] = [b, a]; else if (!(a.friend_user_id && !b.friend_user_id) && String(b.created_at) < String(a.created_at)) [a, b] = [b, a];
+      await mergePeopleCore(a, b); gone.add(b.id);
+    }
+  } catch (e) { console.error(e); }
+  S._merging = false; return true;
 }
 
 /* ===== People & groups page ===== */
@@ -333,5 +347,5 @@ function splitSheet(opts = {}) {
 
 /* ===== wiring ===== */
 const _bind2 = bindView; bindView = function () { _bind2(); $$('[data-ppl]', $('#view')).forEach(b => b.onclick = () => openPeople('people')); };
-const _refresh2 = refresh; refresh = async function (f) { const r = await _refresh2(f); if (PPL.el) drawPeople(); return r; };
+const _refresh2 = refresh; refresh = async function (f) { let r = await _refresh2(f); if (await autoMergePeople()) { toast(T('Одинаковые контакты объединены', 'Bir xil kontaktlar birlashtirildi', 'Duplicate contacts merged')); r = await _refresh2(true); } if (PPL.el) drawPeople(); return r; };
 const _back0 = window.__back; window.__back = () => { if ($('.lock')) return; if ($('.vo [data-x]')) return _back0(); if (S.sheetStack && S.sheetStack.length) return _back0(); if (PPL.el) { closePeople(); return; } _back0(); };
