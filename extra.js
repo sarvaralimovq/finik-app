@@ -422,5 +422,5 @@ window.__back = () => {
 };
 const _refresh = refresh; refresh = async function (f) { const r = await _refresh(f); if (DBP.el) drawDebts(); pushWidget(); return r; };
 const _bind = bindView; bindView = function () { _bind(); const v = $('#view'); $$('[data-debts]', v).forEach(b => b.onclick = () => openDebts()); $$('[data-recv]', v).forEach(b => b.onclick = ev => { ev.stopPropagation(); receiveSheet(b.dataset.recv); }); const h = $('.hero', v); if (h) h.onclick = () => document.body.classList.toggle('reveal'); };
-const _enter = enterApp; enterApp = async function () { applyPrefs(); if (pinHash()) await lockNow(); await _enter(); const st = pref('startTab', 'home'); if (st !== 'home') go(st); wakeSync(); pollWake(); if (/[?&]listen=1/.test(location.search) || pref('autoListen', false)) setTimeout(() => window.__wake('', true), 700); };
+const _enter = enterApp; enterApp = async function () { applyPrefs(); if (pinHash()) { hideSplash(); await lockNow(); } await _enter(); const st = pref('startTab', 'home'); if (st !== 'home') go(st); wakeSync(); pollWake(); if (/[?&]listen=1/.test(location.search) || pref('autoListen', false)) setTimeout(() => window.__wake('', true), 700); };
 window.addEventListener('DOMContentLoaded', applyPrefs);

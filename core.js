@@ -118,8 +118,9 @@ const SB = {
   async update(table, id, patch) { const { error } = await sb.from(table).update(patch).eq('id', id); if (error) throw error; },
   async remove(table, id) { const { data, error } = await sb.from(table).delete().eq('id', id).select('id'); if (error) throw error; if (!data || !data.length) throw new Error('Не удалось удалить (нет прав или запись уже удалена)'); },
   async upsertBudget(row) { const { error } = await sb.from('budgets').upsert(row, { onConflict: 'user_id,category' }); if (error) throw error; },
-  async profile() { const { data: u } = await sb.auth.getUser(); const { data, error } = await sb.from('profiles').select('*').eq('id', u.user.id).single(); if (error) throw error; return data; },
-  async saveProfile(patch) { const { data: u } = await sb.auth.getUser(); const { error } = await sb.from('profiles').update(patch).eq('id', u.user.id); if (error) throw error; },
+  async uid() { const { data } = await sb.auth.getSession(); return data.session?.user?.id; },
+  async profile() { const id = await this.uid(); const { data, error } = await sb.from('profiles').select('*').eq('id', id).single(); if (error) throw error; return data; },
+  async saveProfile(patch) { const id = await this.uid(); const { error } = await sb.from('profiles').update(patch).eq('id', id); if (error) throw error; },
   async wipe() { for (const tb of ['transactions', 'income_sources', 'recurring_payments', 'budgets', 'vault_items', 'reminders', 'chat_messages', 'debt_payments', 'debts', 'groups', 'people']) { await sb.from(tb).delete().not('id', 'is', null); } },
   async fn(name, body, authed = true) {
     const s = authed ? await this.session() : null;
@@ -127,7 +128,7 @@ const SB = {
     return await r.json();
   },
   async ai(payload) { return this.fn('ai', payload); },
-  async logout() { await sb.auth.signOut(); },
+  async logout() { await sb.auth.signOut(); store.del('fin_cache_v1'); },
 };
 
 /* ===== backend: local (demo / offline) ===== */

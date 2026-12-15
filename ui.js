@@ -47,6 +47,19 @@ function countUp(node, to, ms = 800) {
   requestAnimationFrame(step);
 }
 
+/* ===== splash + instant start from cache ===== */
+const splashT0 = performance.now();
+function hideSplash() {
+  const s = document.getElementById('splash'); if (!s || s.dataset.done) return; s.dataset.done = 1;
+  setTimeout(() => { s.classList.add('out'); setTimeout(() => s.remove(), 500); }, Math.max(0, 1000 - (performance.now() - splashT0)));
+}
+setTimeout(hideSplash, 15000);
+const CACHE_KEYS = ['tx', 'sources', 'recurring', 'budgets', 'vault', 'reminders', 'chat', 'debts', 'dpays', 'people', 'groups', 'gm', 'friends'];
+function saveCache() { try { const o = { uid: S.uid || null, profile: S.profile }; CACHE_KEYS.forEach(k => o[k] = S[k]); localStorage.setItem('fin_cache_v1', JSON.stringify(o)); } catch {} }
+function loadCache(uid) {
+  try { const o = JSON.parse(localStorage.getItem('fin_cache_v1') || 'null'); if (!o || !o.tx || (o.uid && uid && o.uid !== uid)) return false; CACHE_KEYS.forEach(k => { if (o[k]) S[k] = o[k]; }); if (o.profile) S.profile = { ...S.profile, ...o.profile }; return true; } catch { return false; }
+}
+
 /* ===== data refresh ===== */
 let lastSig = '';
 async function refresh(force = false) {
@@ -61,7 +74,7 @@ async function refresh(force = false) {
     const changed = sig !== lastSig; lastSig = sig;
     Object.assign(S, { tx, sources: src, recurring: rec, budgets: bud, vault, reminders: rem, chat: chat.reverse(), debts, dpays, people, groups, gm, friends: friends || [] });
     try { if (window.Android?.syncReminders) Android.syncReminders(JSON.stringify(rem.filter(r => !r.done).map(r => ({ id: r.id, text: r.text, at: Date.parse(r.remind_at) })))); } catch {}
-    const lang = prof.lang || S.profile.lang; S.profile = { ...S.profile, ...prof, lang };
+    const lang = prof.lang || S.profile.lang; S.profile = { ...S.profile, ...prof, lang }; if (!S.demo) saveCache();
     if (changed || force) { if (!S.sheets && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) && S.mode === 'app') renderView(!force && false); }
     return changed;
   } catch (e) { console.error(e); if (/JWT|auth/i.test(String(e.message))) { toast('' + e.message); } return false; }
@@ -455,6 +468,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ===== AUTH ===== */
 function renderAuth(state) {
+  hideSplash();
   $('#app').innerHTML = `<div id="view" style="padding:0"><div class="auth page stagger">
     <div class="logo">${IC.logo}</div><h1>Finik</h1><p>${t('loginSub')}</p>
     <div class="feat"><div><span>${IC.mic}</span>${t('f1')}</div><div><span>${IC.calendar}</span>${t('f2')}</div><div><span>${IC.bell}</span>${t('f3')}</div><div><span>${IC.tg}</span>${t('f4')}</div></div>
@@ -483,7 +497,10 @@ async function loginTelegram() {
 
 /* ===== boot ===== */
 async function enterApp() {
-  S.mode = 'app'; await refresh(true); buildShell(); renderView(true);
+  S.mode = 'app';
+  if (!S.demo) { try { const s = await SB.session(); S.uid = s?.user?.id; } catch {} }
+  if (!S.demo && loadCache(S.uid)) { buildShell(); renderView(true); hideSplash(); refresh(true).catch(() => {}); }   // instant start, data refreshes in the background
+  else { await refresh(true); buildShell(); renderView(true); hideSplash(); }
   if (!S.sheets) S.sheets = 0; setInterval(() => { if (S.mode === 'app' && document.visibilityState === 'visible') refresh(); }, 15000); setInterval(checkReminders, 15000); setTimeout(checkReminders, 1500);
   if (store.get('listen', false)) Listen.sync();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

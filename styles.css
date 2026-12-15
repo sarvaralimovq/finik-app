@@ -216,3 +216,21 @@ svg.i,.ic svg,.emo svg,.nav svg,.mic svg,.send svg,.ti svg,.check svg,.star svg,
 @media(min-width:700px){#view{max-width:520px;margin:0 auto}.nav{max-width:500px;margin:0 auto}.composer{max-width:500px;margin:0 auto}.sheet{max-width:520px;margin:0 auto}}
 
 .ch{color:var(--muted);flex:none;display:flex}.ch svg{width:18px;height:18px}
+
+/* splash */
+#splash{position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .45s ease,transform .45s ease}
+#splash.out{opacity:0;transform:scale(1.05);pointer-events:none}
+.sp-logo{position:relative;width:96px;height:96px;border-radius:30px;background:var(--acc,#16a34a);display:grid;place-items:center;animation:spIn .7s var(--ease) both,spPulse 2.2s ease-in-out .8s infinite}
+.sp-logo::before,.sp-logo::after{content:"";position:absolute;inset:0;border-radius:30px;border:2px solid var(--acc,#16a34a);opacity:0;animation:spRing 2.2s ease-out .6s infinite}
+.sp-logo::after{animation-delay:1.7s}
+.sp-logo svg{width:52px;height:52px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round}
+.sp-logo path{stroke-dasharray:14;stroke-dashoffset:14;animation:spBar .6s var(--ease) forwards}
+.sp-logo .b1{animation-delay:.25s}.sp-logo .b2{animation-delay:.38s}.sp-logo .b3{animation-delay:.51s}.sp-logo .b4{animation-delay:.64s}
+.sp-name{margin-top:22px;font-size:30px;font-weight:800;letter-spacing:-.8px;color:var(--text);opacity:0;animation:spName .6s ease .5s forwards}
+.sp-dots{display:flex;gap:6px;margin-top:26px;opacity:0;animation:spName .4s ease 1.6s forwards}
+.sp-dots i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:bounce 1s infinite}.sp-dots i:nth-child(2){animation-delay:.15s}.sp-dots i:nth-child(3){animation-delay:.3s}
+@keyframes spIn{from{opacity:0;transform:scale(.6) rotate(-8deg)}to{opacity:1;transform:none}}
+@keyframes spBar{to{stroke-dashoffset:0}}
+@keyframes spName{to{opacity:1}}
+@keyframes spPulse{50%{transform:scale(1.05)}}
+@keyframes spRing{0%{opacity:.5;transform:scale(1)}100%{opacity:0;transform:scale(1.7)}}
