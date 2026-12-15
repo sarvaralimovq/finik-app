@@ -257,27 +257,29 @@ async function copyText(s) {
 
 /* ===== sheets: transactions ===== */
 function fmtInput(v) { const d = String(v).replace(/\D/g, ''); return d.replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
-function txSheet(type = 'expense') {
-  let ty = type, cat = type === 'income' ? 'salary' : 'food';
-  sheet(`<div class="seg"><button data-ty="expense">${t('expense')}</button><button data-ty="income">${t('incomeW')}</button></div>
-    <input class="amount" id="am" inputmode="numeric" placeholder="0" autocomplete="off"><div class="small muted" style="text-align:center;margin:-4px 0 12px">${esc(cur())}</div>
+function txSheet(type = 'expense', ex = null) {
+  let ty = ex ? ex.type : type, cat = ex ? ex.category : (type === 'income' ? 'salary' : 'food');
+  sheet(`${ex ? `<h3>${T('Изменить операцию', 'Amalni tahrirlash', 'Edit transaction')}</h3>` : ''}<div class="seg"><button data-ty="expense">${t('expense')}</button><button data-ty="income">${t('incomeW')}</button></div>
+    <input class="amount" id="am" inputmode="numeric" placeholder="0" autocomplete="off" value="${ex ? fmtInput(Math.round(ex.amount)) : ''}"><div class="small muted" style="text-align:center;margin:-4px 0 12px">${esc(cur())}</div>
     <div class="catgrid" id="cg"></div>
-    <div class="field"><input class="inp" id="nt" placeholder="${t('note')}"></div>
-    <div class="field"><input class="inp" id="dt" type="date" value="${todayIso()}"></div>
+    <div class="field"><input class="inp" id="nt" placeholder="${t('note')}" value="${ex ? esc(ex.note || '') : ''}"></div>
+    <div class="field"><input class="inp" id="dt" type="date" value="${ex ? ex.occurred_on : todayIso()}"></div>
     <button class="btn press" id="sv">${t('save')}</button>`, (sh, close) => {
     const draw = () => { $$('.seg button', sh).forEach(b => b.classList.toggle('on', b.dataset.ty === ty)); $('#cg', sh).innerHTML = window.CATS[ty].map(c => `<button class="cat press ${c[0] === cat ? 'on' : ''}" data-c="${c[0]}"><span style="background:${c[2]}1f;color:${c[2]}">${ico(c[1])}</span>${esc(catName(c[0]))}</button>`).join(''); $$('[data-c]', sh).forEach(b => b.onclick = () => { cat = b.dataset.c; haptic(6); draw(); }); const s = $('#sv', sh); s.className = 'btn press ' + (ty === 'income' ? 'green' : 'red'); };
     $$('.seg button', sh).forEach(b => b.onclick = () => { ty = b.dataset.ty; cat = ty === 'income' ? 'salary' : 'food'; draw(); });
     const am = $('#am', sh); am.oninput = () => { am.value = fmtInput(am.value); }; setTimeout(() => am.focus(), 350); draw();
     $('#sv', sh).onclick = async () => {
       const amount = +am.value.replace(/\s/g, ''); if (!(amount > 0)) { am.focus(); haptic(40); return; }
-      await API().insert('transactions', { type: ty, amount, category: cat, note: $('#nt', sh).value.trim() || null, occurred_on: $('#dt', sh).value || todayIso(), source: 'app' });
+      const row = { type: ty, amount, category: cat, note: $('#nt', sh).value.trim() || null, occurred_on: $('#dt', sh).value || todayIso() };
+      try { if (ex) await API().update('transactions', ex.id, row); else await API().insert('transactions', { ...row, source: 'app' }); } catch (e) { return toast(String(e.message || e)); }
       close(); toast(`${ty === 'income' ? '+' : '−'}${num(amount)} · ${catName(cat)}`, ''); haptic(18); await refresh(true); if (ty === 'expense') budgetWarn(cat);
     };
   });
 }
 function txDetail(id) {
   const x = S.tx.find(r => r.id === id); if (!x) return; const ci = catInfo(x.type, x.category);
-  sheet(`<div style="text-align:center"><div class="emo" style="margin:0 auto 10px;width:64px;height:64px;background:${ci[2]}1f;color:${ci[2]}">${ico(ci[1])}</div><div style="font-size:34px;font-weight:800;letter-spacing:-1px" class="${x.type === 'income' ? 'inc' : 'exp'}">${x.type === 'income' ? '+' : '−'}${num(x.amount)} <small style="font-size:16px">${esc(cur())}</small></div><div style="font-weight:650;margin-top:4px">${esc(catName(x.category))}</div><div class="muted small">${fmtDate(x.occurred_on)}${x.source && x.source !== 'app' ? ' · ' + (x.source === 'telegram' ? 'Telegram' : 'voice') : ''}</div>${x.note ? `<div style="margin:12px 0">${esc(x.note)}</div>` : ''}</div><button class="btn red press" style="margin-top:16px" id="del">${t('delete')}</button>`, (sh, close) => {
+  sheet(`<div style="text-align:center"><div class="emo" style="margin:0 auto 10px;width:64px;height:64px;background:${ci[2]}1f;color:${ci[2]}">${ico(ci[1])}</div><div style="font-size:34px;font-weight:800;letter-spacing:-1px" class="${x.type === 'income' ? 'inc' : 'exp'}">${x.type === 'income' ? '+' : '−'}${num(x.amount)} <small style="font-size:16px">${esc(cur())}</small></div><div style="font-weight:650;margin-top:4px">${esc(catName(x.category))}</div><div class="muted small">${fmtDate(x.occurred_on)}${x.source && x.source !== 'app' ? ' · ' + (x.source === 'telegram' ? 'Telegram' : 'voice') : ''}</div>${x.note ? `<div style="margin:12px 0">${esc(x.note)}</div>` : ''}</div><div class="row" style="margin-top:16px"><button class="btn sec press" id="ed">${t('edit')}</button><button class="btn red press" id="del">${t('delete')}</button></div>`, (sh, close) => {
+    $('#ed', sh).onclick = () => { close(); setTimeout(() => txSheet(x.type, x), 300); };
     $('#del', sh).onclick = () => { close(); confirmSheet(t('confirmDel'), t('delete'), async () => { await API().remove('transactions', id); toast(t('deleted'), ''); await refresh(true); }); };
   });
 }
