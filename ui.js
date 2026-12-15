@@ -54,7 +54,7 @@ function hideSplash() {
   setTimeout(() => { s.classList.add('out'); setTimeout(() => s.remove(), 500); }, Math.max(0, 1000 - (performance.now() - splashT0)));
 }
 setTimeout(hideSplash, 15000);
-const CACHE_KEYS = ['tx', 'sources', 'recurring', 'budgets', 'vault', 'reminders', 'chat', 'debts', 'dpays', 'people', 'groups', 'gm', 'friends'];
+const CACHE_KEYS = ['tx', 'sources', 'recurring', 'budgets', 'vault', 'reminders', 'chat', 'debts', 'dpays', 'people', 'groups', 'gm', 'friends', 'savings', 'smoves'];
 function saveCache() { try { const o = { uid: S.uid || null, profile: S.profile }; CACHE_KEYS.forEach(k => o[k] = S[k]); localStorage.setItem('fin_cache_v1', JSON.stringify(o)); } catch {} }
 function loadCache(uid) {
   try { const o = JSON.parse(localStorage.getItem('fin_cache_v1') || 'null'); if (!o || !o.tx || (o.uid && uid && o.uid !== uid)) return false; CACHE_KEYS.forEach(k => { if (o[k]) S[k] = o[k]; }); if (o.profile) S.profile = { ...S.profile, ...o.profile }; return true; } catch { return false; }
@@ -65,14 +65,14 @@ let lastSig = '';
 async function refresh(force = false) {
   try {
     const A = API();
-    const [tx, src, rec, bud, vault, rem, chat, prof, debts, dpays, people, groups, gm, friends] = await Promise.all([
+    const [tx, src, rec, bud, vault, rem, chat, prof, debts, dpays, people, groups, gm, friends, savings, smoves] = await Promise.all([
       A.list('transactions', { order: [['occurred_on', false], ['created_at', false]], limit: 3000 }), A.list('income_sources', { order: [['created_at', true]] }),
       A.list('recurring_payments', { order: [['day_of_month', true]] }), A.list('budgets'), A.list('vault_items', { order: [['created_at', true]] }),
-      A.list('reminders', { order: [['remind_at', true]], limit: 300 }), A.list('chat_messages', { order: [['created_at', false]], limit: 40 }), A.profile(), A.list('debts', { order: [['created_at', false]] }), A.list('debt_payments', { order: [['paid_on', false], ['created_at', false]] }), A.list('people', { order: [['name', true]] }), A.list('groups', { order: [['created_at', true]] }), A.list('group_members'), A.rpc('friends_list').catch(() => []),
+      A.list('reminders', { order: [['remind_at', true]], limit: 300 }), A.list('chat_messages', { order: [['created_at', false]], limit: 40 }), A.profile(), A.list('debts', { order: [['created_at', false]] }), A.list('debt_payments', { order: [['paid_on', false], ['created_at', false]] }), A.list('people', { order: [['name', true]] }), A.list('groups', { order: [['created_at', true]] }), A.list('group_members'), A.rpc('friends_list').catch(() => []), A.list('savings', { order: [['created_at', true]] }), A.list('savings_moves', { order: [['moved_on', false], ['created_at', false]] }),
     ]);
-    const sig = JSON.stringify([tx.length, tx[0]?.id, src, rec, bud, vault, rem, chat.length, prof, debts, dpays, people, groups, gm, friends]);
+    const sig = JSON.stringify([tx.length, tx[0]?.id, src, rec, bud, vault, rem, chat.length, prof, debts, dpays, people, groups, gm, friends, savings, smoves]);
     const changed = sig !== lastSig; lastSig = sig;
-    Object.assign(S, { tx, sources: src, recurring: rec, budgets: bud, vault, reminders: rem, chat: chat.reverse(), debts, dpays, people, groups, gm, friends: friends || [] });
+    Object.assign(S, { tx, sources: src, recurring: rec, budgets: bud, vault, reminders: rem, chat: chat.reverse(), debts, dpays, people, groups, gm, friends: friends || [], savings, smoves });
     try { if (window.Android?.syncReminders) Android.syncReminders(JSON.stringify(rem.filter(r => !r.done).map(r => ({ id: r.id, text: r.text, at: Date.parse(r.remind_at) })))); } catch {}
     const lang = prof.lang || S.profile.lang; S.profile = { ...S.profile, ...prof, lang }; if (!S.demo) saveCache();
     if (changed || force) { if (!S.sheets && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) && S.mode === 'app') renderView(!force && false); }
@@ -120,6 +120,7 @@ function viewHome() {
     <div class="lbl">${t('balance')}</div>
     <div class="big hide"><span data-count="${c.balance}">0</span><small>${esc(cur())}</small></div>
     ${f ? `<div class="pill">${t('perDay')}: <b>${money(f.perDay)}</b></div><div class="small" style="opacity:.8;margin-top:8px">${t('until')} ${fmtShort(f.next.date)} · ${t('daysN')(f.days)}${f.reserved ? ` · −${money(f.reserved)} ${t('recurring').toLowerCase()}` : ''}</div>` : `<div class="small" style="opacity:.85;margin-top:8px">${t('noIncomeSet')}</div>`}
+    <div class="duo" data-sv style="margin-top:10px;cursor:pointer"><div><span class="small" style="opacity:.8">${T('Копилка', 'Jamg‘arma', 'Savings')}</span><b class="hide">${num(c.saved)}</b></div><div><span class="small" style="opacity:.8">${T('Всего', 'Jami', 'Total')}</span><b class="hide">${num(c.total)}</b></div></div>
     <div class="duo"><div><span class="small" style="opacity:.8">${t('monthIncome')}</span><b class="hide">+${num(c.mInc)}</b></div><div><span class="small" style="opacity:.8">${t('monthExpense')}</span><b class="hide">−${num(c.mExp)}</b></div></div>
   </div>
   <div class="actions">
@@ -210,6 +211,7 @@ function viewProfile() {
   const p = S.profile; const fav = S.vault.filter(v => v.starred), docs = S.vault.filter(v => v.kind !== 'card'), cards = S.vault.filter(v => v.kind === 'card');
   return `<h1>${t('profile')}</h1>
   <div class="glass card row"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc((p.name || 'F')[0].toUpperCase())}</div><div class="grow"><div style="font-size:20px;font-weight:800">${esc(p.name || 'Finik')}</div><div class="small muted">${p.tg_username ? '@' + esc(p.tg_username) : S.demo ? t('demoMode') : 'Telegram'}</div></div><button class="chip press" data-settings><span class="ti" style="margin:0 6px 0 0">${IC.sliders}</span>${t('settings')}</button></div>
+  ${savingsCard()}
   ${debtCard()}
   ${peopleCard()}
   <div class="small muted" style="margin:0 8px 6px">${t('vaultHint')}</div>

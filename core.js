@@ -15,7 +15,7 @@ const S = {
   mode: 'auth',            // auth | app
   demo: false,
   profile: { lang: store.get('lang', 'ru'), currency: 'UZS', tz: 'Asia/Tashkent', start_balance: 0, name: '', settings: {} },
-  tx: [], sources: [], recurring: [], budgets: [], vault: [], reminders: [], chat: [], debts: [], dpays: [], people: [], groups: [], gm: [], friends: [],
+  tx: [], sources: [], recurring: [], budgets: [], vault: [], reminders: [], chat: [], debts: [], dpays: [], people: [], groups: [], gm: [], friends: [], savings: [], smoves: [],
   tab: 'home', insight: '', filter: 'all', q: '', calSel: null, calMonth: null,
 };
 const L = () => window.I18N[S.profile.lang] || window.I18N.ru;
@@ -88,7 +88,8 @@ function calc() {
     if (x.occurred_on >= ms) { if (x.type === 'income') mInc += a; else { mExp += a; byCat[x.category] = (byCat[x.category] || 0) + a; } }
     if (x.occurred_on === today && x.type === 'expense') tExp += a;
   }
-  const balance = +S.profile.start_balance + inc - exp;
+  const lm = S.smoves.reduce((s, m) => s + (m.linked ? +m.amount : 0), 0), saved = S.smoves.reduce((s, m) => s + +m.amount, 0);
+  const balance = +S.profile.start_balance + inc - exp - lm;
   const ups = upcomingIncome(); const next = ups.find(u => u.date > today) || ups[0];
   let forecast = null;
   if (next) {
@@ -96,7 +97,7 @@ function calc() {
     const days = Math.max(1, dayDiff(today, next.date));
     forecast = { next, days, reserved, perDay: Math.floor((balance - reserved) / days) };
   }
-  return { today, balance, mInc, mExp, tExp, byCat, ups, forecast };
+  return { today, balance, saved, total: balance + saved, mInc, mExp, tExp, byCat, ups, forecast };
 }
 
 /* ===== backend: Supabase ===== */
@@ -121,7 +122,7 @@ const SB = {
   async uid() { const { data } = await sb.auth.getSession(); return data.session?.user?.id; },
   async profile() { const id = await this.uid(); const { data, error } = await sb.from('profiles').select('*').eq('id', id).single(); if (error) throw error; return data; },
   async saveProfile(patch) { const id = await this.uid(); const { error } = await sb.from('profiles').update(patch).eq('id', id); if (error) throw error; },
-  async wipe() { for (const tb of ['transactions', 'income_sources', 'recurring_payments', 'budgets', 'vault_items', 'reminders', 'chat_messages', 'debt_payments', 'debts', 'groups', 'people']) { await sb.from(tb).delete().not('id', 'is', null); } },
+  async wipe() { for (const tb of ['transactions', 'income_sources', 'recurring_payments', 'budgets', 'vault_items', 'reminders', 'chat_messages', 'debt_payments', 'debts', 'groups', 'people', 'savings_moves', 'savings']) { await sb.from(tb).delete().not('id', 'is', null); } },
   async fn(name, body, authed = true) {
     const s = authed ? await this.session() : null;
     const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: CFG.SUPABASE_KEY, authorization: 'Bearer ' + (s ? s.access_token : CFG.SUPABASE_KEY) }, body: JSON.stringify(body) });
@@ -150,6 +151,8 @@ const LOCAL = {
       people: [{ id: 'pa', name: 'Азиз', contact: '+998 90 111 22 33', friend_user_id: null }, { id: 'pb', name: 'Брат', contact: '', friend_user_id: null }, { id: 'pc', name: 'Дилора', contact: '@dilora', friend_user_id: null }, { id: 'pd', name: 'Бахром', contact: '', friend_user_id: null }],
       groups: [{ id: 'g1', name: 'Поездка', created_at: new Date().toISOString() }],
       group_members: [{ id: 'm1', group_id: 'g1', person_id: 'pa' }, { id: 'm2', group_id: 'g1', person_id: 'pc' }, { id: 'm3', group_id: 'g1', person_id: 'pd' }],
+      savings: [{ id: 's1', name: 'Отпуск', target: 6000000, created_at: new Date().toISOString() }],
+      savings_moves: [{ id: 'sm1', saving_id: 's1', amount: 1500000, linked: true, kind: 'transfer', moved_on: addDays(td, -14), created_at: new Date().toISOString() }, { id: 'sm2', saving_id: 's1', amount: 700000, linked: false, kind: 'set', moved_on: addDays(td, -5), created_at: new Date().toISOString() }],
       debts: [{ id: 'd1', direction: 'owed', person: 'Азиз', person_id: 'pa', confirm: 'none', amount: 500000, note: 'На ремонт телефона', created_on: addDays(td, -12), due_date: addDays(td, 6), status: 'open', created_at: new Date().toISOString() }, { id: 'd2', direction: 'owe', person: 'Брат', person_id: 'pb', confirm: 'none', amount: 1200000, note: 'До зарплаты', created_on: addDays(td, -30), due_date: addDays(td, -3), status: 'open', created_at: new Date().toISOString() }],
       debt_payments: [{ id: 'p1', debt_id: 'd2', amount: 400000, paid_on: addDays(td, -10), created_at: new Date().toISOString() }],
     };

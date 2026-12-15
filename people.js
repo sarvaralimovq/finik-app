@@ -73,6 +73,8 @@ function actLabel(a) {
     case 'set_balance': return T('Баланс', 'Balans', 'Balance') + ': ' + num(i.amount);
     case 'add_debt': return (i.direction === 'owe' ? T('Я должен', 'Qarzdorman', 'I owe') : T('Мне должны', 'Menga qarz', 'Owed to me')) + ': ' + (i.person || '');
     case 'pay_debt': return T('Платёж по долгу', "Qarz to'lovi", 'Debt payment') + ': ' + (i.person || '');
+    case 'savings_move': return T('Копилка', 'Jamg‘arma', 'Savings') + ': ' + num(i.amount) + (i.jar ? ' · ' + i.jar : '');
+    case 'create_savings_jar': return T('Копилка', 'Jamg‘arma', 'Savings') + ': ' + (i.name || '');
     case 'split_bill': return T('Деление', 'Bo‘lish', 'Split') + ': ' + num(i.total);
     case 'create_group': return T('Группа', 'Guruh', 'Group') + ': ' + (i.name || '');
     case 'delete_transaction': return T('Удалено', "O'chirildi", 'Deleted');
