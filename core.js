@@ -50,21 +50,28 @@ const num = n => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).fo
 const money = (n, sign = false) => (sign ? (n >= 0 ? '+' : '−') : (n < 0 ? '−' : '')) + num(Math.abs(n)) + ' ' + cur();
 
 /* ===== compute ===== */
-function upcomingIncome(horizon = 60) {
-  const today = todayIso(); const [ty, tm] = today.split('-').map(Number); const t0 = Date.parse(today);
-  const out = [];
-  for (const s of S.sources) {
-    if (!s.active) continue;
-    if (s.kind === 'once') {
-      if (s.once_date && Date.parse(s.once_date) >= t0 && Date.parse(s.once_date) <= t0 + horizon * 864e5) out.push({ src: s, date: s.once_date });
-    } else for (let k = 0; k < 4; k++) {
-      const mm = tm - 1 + k, yy = ty + Math.floor(mm / 12), mo = mm % 12 + 1;
-      for (const day of s.pay_days || []) {
-        const dd = Math.min(day, dim(yy, mo)), ds = iso(yy, mo, dd), dt = Date.parse(ds);
-        if (dt >= t0 && dt <= t0 + horizon * 864e5) out.push({ src: s, date: ds });
-      }
+/* all pay dates of an income source between two ISO dates (inclusive) */
+function srcDates(s, from, to) {
+  const out = []; const f = Date.parse(from), e = Date.parse(to);
+  if (s.kind === 'once') { if (s.once_date && Date.parse(s.once_date) >= f && Date.parse(s.once_date) <= e) out.push(s.once_date); return out; }
+  if (s.kind === 'weekly' || s.kind === 'interval') {
+    const wd = new Set(s.weekdays || []); const n = Math.max(1, +s.every_n || 1); const st = Date.parse(s.start_date || from);
+    for (let t = f; t <= e; t += 864e5) {
+      const ds = new Date(t).toISOString().slice(0, 10);
+      if (s.kind === 'weekly') { const w = new Date(t).getUTCDay() || 7; if (wd.has(w)) out.push(ds); }
+      else if (t >= st && Math.round((t - st) / 864e5) % n === 0) out.push(ds);
     }
+    return out;
   }
+  const [fy, fm] = from.split('-').map(Number); const [ey, em] = to.split('-').map(Number);
+  for (let yy = fy, mo = fm; yy < ey || (yy === ey && mo <= em); mo === 12 ? (yy++, mo = 1) : mo++) {
+    for (const day of s.pay_days || []) { const ds = iso(yy, mo, Math.min(day, dim(yy, mo))); if (Date.parse(ds) >= f && Date.parse(ds) <= e) out.push(ds); }
+  }
+  return out;
+}
+function upcomingIncome(horizon = 60) {
+  const today = todayIso(); const to = new Date(Date.parse(today) + horizon * 864e5).toISOString().slice(0, 10); const out = [];
+  for (const s of S.sources) { if (!s.active) continue; for (const date of srcDates(s, today, to)) out.push({ src: s, date }); }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 function recurringBetween(from, to) {
@@ -139,6 +146,7 @@ const LOCAL = {
   seed() {
     const td = todayIso(); const y = +td.slice(0, 4), m = +td.slice(5, 7);
     const mk = (type, amount, category, note, back) => ({ id: uid(), type, amount, category, note, occurred_on: addDays(td, -back), source: 'app', created_at: new Date().toISOString() });
+    const L_ = S.profile.lang !== 'ru';
     const d = {
       profile: { name: 'Demo', lang: S.profile.lang, currency: 'UZS', tz: 'Asia/Tashkent', start_balance: 350000, settings: {} },
       transactions: [mk('income', 3200000, 'advance', 'Аванс', 9), mk('expense', 180000, 'food', 'Продукты', 8), mk('expense', 45000, 'transport', 'Такси', 6), mk('expense', 320000, 'bills', 'Интернет и свет', 5), mk('expense', 12000, 'water', 'Вода', 3), mk('expense', 95000, 'shopping', 'Одежда', 2), mk('expense', 38000, 'food', 'Обед', 1), mk('expense', 10000, 'water', 'Вода', 0)],
@@ -146,14 +154,14 @@ const LOCAL = {
       recurring_payments: [{ id: uid(), name: 'Аренда', amount: 1500000, day_of_month: 28, category: 'home', active: true }, { id: uid(), name: 'Интернет', amount: 90000, day_of_month: 20, category: 'bills', active: true }],
       budgets: [{ id: uid(), category: 'food', monthly_limit: 1200000 }, { id: uid(), category: 'fun', monthly_limit: 400000 }],
       vault_items: [{ id: uid(), kind: 'card', title: 'Uzcard', starred: true, fields: [{ l: 'Номер карты', v: '8600 1234 5678 9012' }, { l: 'Владелец', v: 'SARVAR ALIMOV' }, { l: 'Срок', v: '09/28' }] }, { id: uid(), kind: 'document', title: 'Паспорт', starred: true, fields: [{ l: 'Номер / серия', v: 'AA 1234567' }, { l: 'Дата выдачи', v: '12.03.2019' }] }, { id: uid(), kind: 'document', title: 'ИНН', starred: false, fields: [{ l: 'Номер', v: '123456789' }] }],
-      reminders: [{ id: uid(), text: 'Оплатить интернет', remind_at: new Date(Date.now() + 3600e3 * 3).toISOString(), done: false }, { id: uid(), text: 'Позвонить в банк', remind_at: new Date(Date.now() - 3600e3).toISOString(), done: false }],
+      reminders: [{ id: uid(), text: (L_ ? 'Internetni to‘lash' : 'Оплатить интернет'), remind_at: new Date(Date.now() + 3600e3 * 3).toISOString(), done: false }, { id: uid(), text: (L_ ? 'Bankka qo‘ng‘iroq' : 'Позвонить в банк'), remind_at: new Date(Date.now() - 3600e3).toISOString(), done: false }],
       chat_messages: [],
-      people: [{ id: 'pa', name: 'Азиз', contact: '+998 90 111 22 33', friend_user_id: null }, { id: 'pb', name: 'Брат', contact: '', friend_user_id: null }, { id: 'pc', name: 'Дилора', contact: '@dilora', friend_user_id: null }, { id: 'pd', name: 'Бахром', contact: '', friend_user_id: null }],
+      people: [{ id: 'pa', name: (L_ ? 'Aziz' : 'Азиз'), contact: '+998 90 111 22 33', friend_user_id: null }, { id: 'pb', name: (L_ ? 'Aka' : 'Брат'), contact: '', friend_user_id: null }, { id: 'pc', name: (L_ ? 'Dilora' : 'Дилора'), contact: '@dilora', friend_user_id: null }, { id: 'pd', name: (L_ ? 'Bahrom' : 'Бахром'), contact: '', friend_user_id: null }],
       groups: [{ id: 'g1', name: 'Поездка', created_at: new Date().toISOString() }],
       group_members: [{ id: 'm1', group_id: 'g1', person_id: 'pa' }, { id: 'm2', group_id: 'g1', person_id: 'pc' }, { id: 'm3', group_id: 'g1', person_id: 'pd' }],
-      savings: [{ id: 's1', name: 'Отпуск', target: 6000000, created_at: new Date().toISOString() }],
+      savings: [{ id: 's1', name: (L_ ? 'Ta’til' : 'Отпуск'), target: 6000000, created_at: new Date().toISOString() }],
       savings_moves: [{ id: 'sm1', saving_id: 's1', amount: 1500000, linked: true, kind: 'transfer', moved_on: addDays(td, -14), created_at: new Date().toISOString() }, { id: 'sm2', saving_id: 's1', amount: 700000, linked: false, kind: 'set', moved_on: addDays(td, -5), created_at: new Date().toISOString() }],
-      debts: [{ id: 'd1', direction: 'owed', person: 'Азиз', person_id: 'pa', confirm: 'none', amount: 500000, note: 'На ремонт телефона', created_on: addDays(td, -12), due_date: addDays(td, 6), status: 'open', created_at: new Date().toISOString() }, { id: 'd2', direction: 'owe', person: 'Брат', person_id: 'pb', confirm: 'none', amount: 1200000, note: 'До зарплаты', created_on: addDays(td, -30), due_date: addDays(td, -3), status: 'open', created_at: new Date().toISOString() }],
+      debts: [{ id: 'd1', direction: 'owed', person: (L_ ? 'Aziz' : 'Азиз'), person_id: 'pa', confirm: 'none', amount: 500000, note: (L_ ? 'Telefon ta’miriga' : 'На ремонт телефона'), created_on: addDays(td, -12), due_date: addDays(td, 6), status: 'open', created_at: new Date().toISOString() }, { id: 'd2', direction: 'owe', person: (L_ ? 'Aka' : 'Брат'), person_id: 'pb', confirm: 'none', amount: 1200000, note: (L_ ? 'Oylikkacha' : 'До зарплаты'), created_on: addDays(td, -30), due_date: addDays(td, -3), status: 'open', created_at: new Date().toISOString() }],
       debt_payments: [{ id: 'p1', debt_id: 'd2', amount: 400000, paid_on: addDays(td, -10), created_at: new Date().toISOString() }],
     };
     this.save(d); return d;
@@ -202,6 +210,12 @@ async function localAI(text) {
     const r = await LOCAL.insert('reminders', { text: what, remind_at: when.toISOString(), done: false });
     actions.push({ tool: 'add_reminder', result: { ok: true, text: what } });
     reply = `${t('reminderSet')}: «${what}», ${fmtTime(r.remind_at)}`;
+  } else if (amount > 0 && /qarz berdim|qarz oldim|дал в долг|занял|lent|borrowed/i.test(low)) {
+    const owe = /qarz oldim|занял|borrowed/i.test(low); const raw = (text.match(/[\p{L}’']+/u) || ['?'])[0]; const name = raw.replace(/(ga|ka|qa|dan|ni)$/i, '') || raw;
+    let pr = S.people.find(p => p.name.toLowerCase().startsWith(name.toLowerCase())); if (!pr) pr = await LOCAL.insert('people', { name: name[0].toUpperCase() + name.slice(1), contact: null });
+    await LOCAL.insert('debts', { direction: owe ? 'owe' : 'owed', person: pr.name, person_id: pr.id, amount, note: null, status: 'open', confirm: 'none', created_on: todayIso() });
+    actions.push({ tool: 'add_debt', result: { ok: true }, input: { direction: owe ? 'owe' : 'owed', person: pr.name } });
+    reply = `${T('Долг записан', 'Qarz yozildi', 'Debt saved')}: ${pr.name} — ${money(amount)}`;
   } else if (amount > 0 && /получил|получила|зарплат|аванс|доход|пришл|дали|received|income|salary|oylik|avans/i.test(low)) {
     const cat = /аванс|avans|advance/i.test(low) ? 'advance' : /зарплат|oylik|salary/i.test(low) ? 'salary' : 'other';
     await LOCAL.insert('transactions', { type: 'income', amount, category: cat, note: text, occurred_on: todayIso(), source: 'voice' });

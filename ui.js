@@ -186,19 +186,19 @@ function viewIncome() {
   const td = parts(); const cm = S.calMonth || { y: td.y, m: td.m };
   const first = new Date(Date.UTC(cm.y, cm.m - 1, 1)).getUTCDay(); const lead = (first + 6) % 7; const n = dim(cm.y, cm.m);
   const ev = {}; const push = (d, k) => (ev[d] = ev[d] || []).push(k);
-  for (const s of S.sources) { if (!s.active) continue; if (s.kind === 'once') { if (s.once_date?.startsWith(iso(cm.y, cm.m, 1).slice(0, 8))) push(s.once_date, { c: 'var(--inc)', s }); } else for (const d of s.pay_days || []) push(iso(cm.y, cm.m, Math.min(d, n)), { c: s.certain ? 'var(--inc)' : 'var(--warn)', s }); }
+  for (const s of S.sources) { if (!s.active) continue; for (const d of srcDates(s, iso(cm.y, cm.m, 1), iso(cm.y, cm.m, n))) push(d, { c: s.certain ? 'var(--inc)' : 'var(--warn)', s }); }
   for (const r of S.recurring) if (r.active) push(iso(cm.y, cm.m, Math.min(r.day_of_month, n)), { c: 'var(--exp)', r });
   for (const x of S.tx) if (x.type === 'income' && x.occurred_on.startsWith(iso(cm.y, cm.m, 1).slice(0, 8))) push(x.occurred_on, { c: 'var(--acc)', x });
   const sel = S.calSel || todayIso(); const selEv = ev[sel] || [];
   const mname = new Intl.DateTimeFormat(L()._loc, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(cm.y, cm.m - 1, 1)));
   let grid = L().weekdays.map(w => `<div class="h">${w}</div>`).join('') + '<div></div>'.repeat(lead);
   for (let d = 1; d <= n; d++) { const ds = iso(cm.y, cm.m, d); grid += `<button class="d press ${ds === todayIso() ? 'today' : ''} ${ds === sel ? 'sel' : ''}" data-cal="${ds}">${d}${ev[ds] ? `<i>${[...new Set(ev[ds].map(e => e.c))].slice(0, 3).map(c => `<b style="background:${c}"></b>`).join('')}</i>` : ''}</button>`; }
-  const sched = s => s.kind === 'once' ? fmtDate(s.once_date, false) : `${(s.pay_days || []).join(' & ')} ${t('on')}`;
+  const sched = s => s.kind === 'once' ? fmtDate(s.once_date, false) : s.kind === 'weekly' ? `${t('everyWeek')}: ${(s.weekdays || []).map(w => L().weekdays[w - 1]).join(', ')}` : s.kind === 'interval' ? ((+s.every_n || 1) === 1 ? t('everyDay') : (+s.every_n === 2 ? t('everyOther') : `${t('everyN')} ${s.every_n} ${t('days')}`)) : `${(s.pay_days || []).join(' & ')} ${t('on')}`;
   return `<h1>${t('income')}</h1>
   <div class="glass card"><div class="row" style="margin-bottom:10px"><button class="chip press" data-cm="-1">‹</button><b class="grow" style="text-align:center;text-transform:capitalize">${mname}</b><button class="chip press" data-cm="1">›</button></div><div class="cal">${grid}</div>
     <div style="margin-top:12px">${selEv.length ? selEv.map(e => e.s ? `<div class="row small" style="padding:4px 0"><span style="color:${e.c}">●</span><b>${esc(e.s.name)}</b><span class="muted grow">${e.s.certain ? t('exact') : t('approx')}</span><b class="inc">${e.s.amount ? '≈ ' + num(e.s.amount) : ''}</b></div>` : e.r ? `<div class="row small" style="padding:4px 0"><span class="exp">●</span><b>${esc(e.r.name)}</b><span class="muted grow">${t('payment')}</span><b class="exp">−${num(e.r.amount)}</b></div>` : `<div class="row small" style="padding:4px 0"><span style="color:var(--acc)">●</span><b>${esc(catName(e.x.category))}</b><span class="muted grow">${t('received')}</span><b class="inc">+${num(e.x.amount)}</b></div>`).join('') : `<div class="small muted" style="text-align:center">${fmtDate(sel)} — ${t('empty')}</div>`}</div></div>
   <h2>${t('sources')}<button data-src="">+ ${t('add')}</button></h2>
-  <div class="glass list">${S.sources.length ? S.sources.map(s => `<div class="item"><button class="row press grow" data-src="${s.id}" style="text-align:left;min-width:0"><div class="emo" style="background:var(--acc-soft);color:var(--inc)">${IC.salary}</div><div class="grow"><div style="font-weight:650">${esc(s.name)}${gotThisMonth(s) ? ` <span class="badge ok">${T('получено', 'olindi', 'received')}</span>` : ''}</div><div class="small muted">${sched(s)} · ${s.certain ? t('exact') : `${t('approx')} ±${s.fuzz_days || 0} ${t('days')}`}</div></div><div class="amt inc">${s.amount > 0 ? '≈ ' + num(s.amount) : '—'}</div></button><button class="btn sm green press" data-recv="${s.id}">${T('Пришло', 'Keldi', 'Received')}</button></div>`).join('') : `<div class="empty">${t('noIncomeSet')}</div>`}</div>
+  <div class="glass list">${S.sources.length ? S.sources.map(s => `<div class="item"><button class="row press grow" data-src="${s.id}" style="text-align:left;min-width:0"><div class="emo" style="background:var(--acc-soft);color:var(--inc)">${IC.salary}</div><div class="grow"><div style="font-weight:650">${esc(s.name)}${(s.kind === 'monthly' || s.kind === 'once') && gotThisMonth(s) ? ` <span class="badge ok">${T('получено', 'olindi', 'received')}</span>` : ''}</div><div class="small muted">${sched(s)} · ${s.certain ? t('exact') : `${t('approx')} ±${s.fuzz_days || 0} ${t('days')}`}</div></div><div class="amt inc">${s.amount > 0 ? '≈ ' + num(s.amount) : '—'}</div></button><button class="btn sm green press" data-recv="${s.id}">${T('Пришло', 'Keldi', 'Received')}</button></div>`).join('') : `<div class="empty">${t('noIncomeSet')}</div>`}</div>
   <h2>${t('recurring')}<button data-rec="">+ ${t('add')}</button></h2>
   <div class="glass list">${S.recurring.length ? S.recurring.map(r => `<button class="item press" data-rec="${r.id}" style="width:100%;text-align:left"><div class="emo" style="background:rgba(220,38,38,.1);color:var(--exp)">${IC.repeat}</div><div class="grow"><div style="font-weight:650">${esc(r.name)}</div><div class="small muted">${r.day_of_month} ${t('on')}</div></div><div class="amt exp">−${num(r.amount)}</div></button>`).join('') : `<div class="empty">${t('empty')}</div>`}</div>
   <h2>${t('limits')}<button data-bud>+ ${t('add')}</button></h2>
@@ -293,27 +293,45 @@ function remindSheet() {
 
 /* ===== sheets: income / recurring / budgets ===== */
 function srcSheet(id) {
-  const s = S.sources.find(x => x.id === id) || { name: '', amount: '', kind: 'monthly', pay_days: [], certain: true, fuzz_days: 0, active: true, once_date: todayIso() };
-  let kind = s.kind, certain = s.certain, fuzz = s.fuzz_days || 0;
+  const s = S.sources.find(x => x.id === id) || { name: '', amount: '', kind: 'monthly', pay_days: [], weekdays: [], every_n: 1, start_date: todayIso(), certain: true, fuzz_days: 0, active: true, once_date: todayIso() };
+  let kind = s.kind, certain = s.certain, fuzz = s.fuzz_days || 0; const days = new Set(s.pay_days || []), wds = new Set(s.weekdays || []); let en = +s.every_n || 1;
+  const dayBtns = Array.from({ length: 31 }, (_, i) => `<button type="button" class="dpick press" data-pd="${i + 1}">${i + 1}</button>`).join('');
+  const wdBtns = L().weekdays.map((w, i) => `<button type="button" class="dpick wide press" data-wd="${i + 1}">${w}</button>`).join('');
   sheet(`<h3>${id ? t('edit') : t('addIncomeSrc')}</h3>
-  <div class="seg"><button data-k="monthly">${t('monthly')}</button><button data-k="once">${t('once')}</button></div>
+  <div class="seg" style="flex-wrap:wrap"><button data-k="monthly">${t('monthly')}</button><button data-k="weekly">${t('weekly')}</button><button data-k="interval">${t('interval')}</button><button data-k="once">${t('once')}</button></div>
   <div class="field"><label>${t('name')}</label><input class="inp" id="n" placeholder="${t('srcName')}" value="${esc(s.name)}"></div>
   <div class="field"><label>${t('amount')} (${esc(cur())})</label><input class="inp" id="a" inputmode="numeric" value="${s.amount ? fmtInput(s.amount) : ''}"></div>
-  <div class="field" id="fd"><label>${t('payDays')}</label><input class="inp" id="d" inputmode="numeric" placeholder="${t('payDaysHint')}" value="${(s.pay_days || []).join(', ')}"></div>
+  <div class="field" id="fd"><label>${t('pickDays')}</label><div class="dgrid">${dayBtns}</div></div>
+  <div class="field" id="fw"><label>${t('pickWeekdays')}</label><div class="dgrid w">${wdBtns}</div></div>
+  <div class="field" id="fi"><label>${t('repeatEvery')}</label>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><button type="button" class="chip press" data-en="1">${t('everyDay')}</button><button type="button" class="chip press" data-en="2">${t('everyOther')}</button><button type="button" class="chip press" data-en="3">3</button><button type="button" class="chip press" data-en="14">14</button></div>
+    <div class="setrow" style="padding:0"><div class="grow" style="font-weight:600">${t('everyN')} <span id="enl"></span> ${t('days')}</div><button type="button" class="chip press" id="em">−</button><button type="button" class="chip press" id="ep">+</button></div>
+    <label style="margin-top:10px">${t('startFrom')}</label><input class="inp" id="sd" type="date" value="${s.start_date || todayIso()}"></div>
   <div class="field" id="fo"><label>${t('onceDate')}</label><input class="inp" id="o" type="date" value="${s.once_date || todayIso()}"></div>
   <div class="setrow"><div class="grow" style="font-weight:600">${t('certain')}</div><button class="switch ${certain ? 'on' : ''}" id="c"></button></div>
   <div class="setrow" id="fz"><div class="grow" style="font-weight:600">${t('fuzz')}</div><button class="chip press" id="fm">−</button><b id="fv" style="min-width:20px;text-align:center">${fuzz}</b><button class="chip press" id="fp">+</button></div>
   <div class="row" style="margin-top:16px">${id ? `<button class="btn red press" id="del" style="flex:0 0 auto;width:auto"></button>` : ''}<button class="btn press" id="sv">${t('save')}</button></div>`, (sh, close) => {
-    const draw = () => { $$('.seg button', sh).forEach(b => b.classList.toggle('on', b.dataset.k === kind)); $('#fd', sh).style.display = kind === 'monthly' ? '' : 'none'; $('#fo', sh).style.display = kind === 'once' ? '' : 'none'; $('#c', sh).classList.toggle('on', certain); $('#fz', sh).style.display = certain ? 'none' : ''; $('#fv', sh).textContent = fuzz; };
+    const draw = () => {
+      $$('.seg button', sh).forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+      $('#fd', sh).style.display = kind === 'monthly' ? '' : 'none'; $('#fw', sh).style.display = kind === 'weekly' ? '' : 'none'; $('#fi', sh).style.display = kind === 'interval' ? '' : 'none'; $('#fo', sh).style.display = kind === 'once' ? '' : 'none';
+      $$('[data-pd]', sh).forEach(b => b.classList.toggle('on', days.has(+b.dataset.pd))); $$('[data-wd]', sh).forEach(b => b.classList.toggle('on', wds.has(+b.dataset.wd)));
+      $$('[data-en]', sh).forEach(b => b.classList.toggle('on', +b.dataset.en === en)); $('#enl', sh).textContent = en;
+      $('#c', sh).classList.toggle('on', certain); $('#fz', sh).style.display = certain ? 'none' : ''; $('#fv', sh).textContent = fuzz;
+    };
     $$('.seg button', sh).forEach(b => b.onclick = () => { kind = b.dataset.k; draw(); });
+    $$('[data-pd]', sh).forEach(b => b.onclick = () => { const d = +b.dataset.pd; days.has(d) ? days.delete(d) : days.add(d); draw(); });
+    $$('[data-wd]', sh).forEach(b => b.onclick = () => { const d = +b.dataset.wd; wds.has(d) ? wds.delete(d) : wds.add(d); draw(); });
+    $$('[data-en]', sh).forEach(b => b.onclick = () => { en = +b.dataset.en; draw(); });
+    $('#em', sh).onclick = () => { en = Math.max(1, en - 1); draw(); }; $('#ep', sh).onclick = () => { en = Math.min(365, en + 1); draw(); };
     $('#c', sh).onclick = () => { certain = !certain; if (!certain && !fuzz) fuzz = 2; draw(); };
     $('#fm', sh).onclick = () => { fuzz = Math.max(0, fuzz - 1); draw(); }; $('#fp', sh).onclick = () => { fuzz = Math.min(15, fuzz + 1); draw(); };
     const a = $('#a', sh); a.oninput = () => a.value = fmtInput(a.value); draw();
     if (id) $('#del', sh).onclick = () => { close(); confirmSheet(t('confirmDel'), t('delete'), async () => { await API().remove('income_sources', id); await refresh(true); }); };
     $('#sv', sh).onclick = async () => {
-      const name = $('#n', sh).value.trim(); if (!name) return;
-      const row = { name, amount: +a.value.replace(/\s/g, '') || 0, kind, pay_days: kind === 'monthly' ? [...new Set($('#d', sh).value.split(/[^\d]+/).map(Number).filter(n => n >= 1 && n <= 31))].sort((x, y) => x - y) : [], once_date: kind === 'once' ? $('#o', sh).value : null, certain, fuzz_days: certain ? 0 : fuzz, active: true };
-      if (kind === 'monthly' && !row.pay_days.length) { $('#d', sh).focus(); return; }
+      const name = $('#n', sh).value.trim(); if (!name) { $('#n', sh).focus(); return; }
+      if (kind === 'monthly' && !days.size) { toast(t('pickDays'), 'err'); return; }
+      if (kind === 'weekly' && !wds.size) { toast(t('pickWeekdays'), 'err'); return; }
+      const row = { name, amount: +a.value.replace(/\s/g, '') || 0, kind, pay_days: kind === 'monthly' ? [...days].sort((x, y) => x - y) : [], weekdays: kind === 'weekly' ? [...wds].sort((x, y) => x - y) : [], every_n: kind === 'interval' ? en : 1, start_date: kind === 'interval' ? ($('#sd', sh).value || todayIso()) : null, once_date: kind === 'once' ? $('#o', sh).value : null, certain, fuzz_days: certain ? 0 : fuzz, active: true };
       if (id) await API().update('income_sources', id, row); else await API().insert('income_sources', row);
       close(); toast(t('saved'), ''); await refresh(true);
     };
